@@ -432,12 +432,14 @@ unsafe fn play(orig: &AtomicUsize, which: &str, a: usize, b: usize, c: usize, d:
         return call(a, b, c, d);
     };
     let unit_type = (note & 0xff) as u8;
+    // The id is a 16-bit value; the upper half of the argument is whatever the caller left there.
+    let id = a & 0xffff;
     let now = now_ms();
     let decision = with_pacer(|p| p.decide(group, unit_type, now));
     let result = match decision {
         Decision::Skip { left_ms } => {
             debug_line(&format!(
-                "{:<9} type {unit_type:>3}  sound {a:>3}  SKIPPED ({left_ms} ms left) [{which}]",
+                "{:<9} type {unit_type:>3}  sound {id:>3}  SKIPPED ({left_ms} ms left) [{which}]",
                 group.log_name()
             ));
             0
@@ -445,10 +447,10 @@ unsafe fn play(orig: &AtomicUsize, which: &str, a: usize, b: usize, c: usize, d:
         Decision::Pass => call(a, b, c, d),
         Decision::Play => {
             let r = call(a, b, c, d);
-            let ms = duration_ms(a & 0xffff);
+            let ms = duration_ms(id);
             with_pacer(|p| p.played(group, unit_type, ms, now));
             debug_line(&format!(
-                "{:<9} type {unit_type:>3}  sound {a:>3}  played, {ms} ms [{which}]",
+                "{:<9} type {unit_type:>3}  sound {id:>3}  played, {ms} ms [{which}]",
                 group.log_name()
             ));
             r

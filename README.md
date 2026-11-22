@@ -60,6 +60,9 @@ either alone.
 ## Known limits
 
 - A skipped order reply also loses its subtitle line.
+- A ready line is keyed by the building that trained the unit (the game passes the building), so
+  with Same Unit Kind two barracks of the same type finishing together share one wait, whatever
+  they trained. Quiet Unit Voices behaves the same.
 - A sound whose buffer cannot be asked for its format is timed as 22050 Hz 16-bit mono.
 - The hooks note one line at a time; the game plays its voice lines on one thread, so that holds.
 - Debug lines from a thread other than the game's main thread are dropped.
@@ -68,11 +71,13 @@ either alone.
 
 Tested: unit tests (pacing, scopes, gaps, defaults, manifest) and the 32-bit build.
 
-Not yet tested in the game for 0.2.0: everything. To do: order spam with one unit and a mixed
-group, building clicks, four barracks training, workers finishing, each group off, scope All Units,
-gaps 0 / 2 / 5 s, slowest and fastest speed, same-unit annoyed clicks, Space bar jump, replay and
-observer view, a multiplayer match (no desync), which of `SoundPlayNear` / `SoundPlayFar` the
-voices use (the debug log says), ships, flyers and heroes.
+In the game (2026-11-22, observer / live watch): every group paced, unit clicks paced once turned on,
+settings changes applied, waits matched each line's length plus the gap. The voices go through
+`SoundPlayNear`; `SoundPlayFar` was never used.
+
+Not yet tested in the game: playing a match yourself (order spam with one unit and a mixed
+group), scope All Units, gaps 0 / 2 / 5 s, slowest and fastest speed, same-unit annoyed clicks,
+Space bar jump, replay view, a multiplayer match (no desync), ships, flyers and heroes.
 
 ## Build
 
