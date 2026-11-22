@@ -1,0 +1,15 @@
+{
+  "schema": 1,
+  "id": "w2r-youtalk2much",
+  "name": "You Talk 2 Much",
+  "version": "0.2.0",
+  "author": "Maxx444; ideas from dannyldd's NGAS, Beau's Quiet Unit Voices",
+  "description": "Stops unit voice lines from piling up: a new order reply, click or ready/work-done line of a unit kind waits until that kind's last line has finished, plus a gap you choose. Local only; nobody else hears a difference.",
+  "entry": "w2r_youtalk2much.dll",
+  "abi": 1,
+  "min_core": "2.0.0",
+  "game_builds": ["1.0.2.2818"],
+  "capabilities": ["game.read", "hooks.raw"],
+  "affects_simulation": false,
+  "dependencies": []
+}
