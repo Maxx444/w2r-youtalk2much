@@ -19,11 +19,11 @@ pub const ENABLED_KEY: &str = "enabled";
 pub const DEBUG_KEY: &str = "debug";
 
 /// The gap choices, in milliseconds: 0 to 2 s in 0.25 s steps (the range You Talk 2 Much 0.1
-/// testing settled on), then 3, 4 and 5 s.
-pub const GAP_CHOICES_MS: [u32; 12] = [0, 250, 500, 750, 1000, 1250, 1500, 1750, 2000, 3000, 4000, 5000];
+/// testing settled on), then 3 s.
+pub const GAP_CHOICES_MS: [u32; 10] = [0, 250, 500, 750, 1000, 1250, 1500, 1750, 2000, 3000];
 /// The choices' labels, in the same order.
-pub const GAP_LABELS: [&str; 12] = [
-    "0 s", "0.25 s", "0.5 s", "0.75 s", "1 s", "1.25 s", "1.5 s", "1.75 s", "2 s", "3 s", "4 s", "5 s",
+pub const GAP_LABELS: [&str; 10] = [
+    "0 s", "0.25 s", "0.5 s", "0.75 s", "1 s", "1.25 s", "1.5 s", "1.75 s", "2 s", "3 s",
 ];
 /// 0.25 s.
 pub const GAP_DEFAULT_INDEX: usize = 1;
@@ -359,16 +359,14 @@ mod tests {
     }
 
     #[test]
-    fn gap_choices_are_quarter_seconds_to_two_then_three_four_five() {
+    fn gap_choices_are_quarter_seconds_to_two_then_three() {
         assert_eq!(GAP_CHOICES_MS.len(), GAP_LABELS.len());
         assert!(GAP_CHOICES_MS.len() <= 16); // the settings screen's limit for a choice
         assert_eq!(gap_ms(-1), 0);
         assert_eq!(gap_ms(1), 250);
         assert_eq!(gap_ms(8), 2000);
         assert_eq!(gap_ms(9), 3000);
-        assert_eq!(gap_ms(10), 4000);
-        assert_eq!(gap_ms(11), 5000);
-        assert_eq!(gap_ms(99), 5000);
+        assert_eq!(gap_ms(99), 3000); // an old 4 s / 5 s index clamps to 3 s
         for (ms, label) in GAP_CHOICES_MS.iter().zip(GAP_LABELS) {
             let secs: f64 = label.trim_end_matches(" s").parse().unwrap();
             assert_eq!((secs * 1000.0) as u32, *ms);

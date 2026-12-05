@@ -18,7 +18,7 @@ different.
   plus the gap. A new line in that time is skipped, not queued, and does not extend the wait.
 - **Scope:** *Same Unit Kind* (default) holds back lines of the same unit type only, so a Footman
   reply does not silence a Peasant. *All Units* holds back every line of the group.
-- **Gap:** 0 to 2 s in 0.25 s steps, then 3, 4 and 5 s. Default 0.25 s.
+- **Gap:** 0 to 2 s in 0.25 s steps, then 3 s. Default 0.25 s.
 - **The game's routines still run.** Only the sound is skipped, so the click counter (and its
   annoyed lines) and the spot the Space bar jumps to keep working. Clicking the same unit again is
   left to the game.
@@ -76,7 +76,7 @@ settings changes applied, waits matched each line's length plus the gap. The voi
 `SoundPlayNear`; `SoundPlayFar` was never used.
 
 Not yet tested in the game: playing a match yourself (order spam with one unit and a mixed
-group), scope All Units, gaps 0 / 2 / 5 s, slowest and fastest speed, same-unit annoyed clicks,
+group), scope All Units, gaps 0 / 2 / 3 s, slowest and fastest speed, same-unit annoyed clicks,
 Space bar jump, replay view, a multiplayer match (no desync), ships, flyers and heroes.
 
 ## Build
