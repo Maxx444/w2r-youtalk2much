@@ -33,9 +33,9 @@ different.
 - Per group: **Pace ...** (on/off), **Scope**, **Gap**.
 
 The plugin manager card (the gear next to "N plugins loaded" on the title screen) has the master
-switch, a **Debug Log** checkbox and the credits. The debug log is the plugin's own file,
-`logs\w2r-youtalk2much.log` beside the loader's `w2r.log`, and keeps the last three sessions;
-`w2r.log` gets only a one-line pointer to it. Its switch is only on the card, not on the game's
+switch, a **Debug Log** checkbox and the credits. The debug log goes in the plugin's own folder,
+`logs\w2r-youtalk2much\` (made if missing), as `debug.log`, keeping the last three sessions
+(`debug.1.log`, `debug.2.log`); `w2r.log` gets only a one-line pointer to it. Its switch is only on the card, not on the game's
 Options screen.
 
 ## Install

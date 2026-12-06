@@ -28,11 +28,11 @@ static PACER: Mutex<Option<Pacer>> = Mutex::new(None);
 static EPOCH: OnceLock<Instant> = OnceLock::new();
 
 static DEBUG: AtomicBool = AtomicBool::new(false);
-/// The open debug log, `w2r\logs\w2r-youtalk2much.log`.
+/// The open debug log, `w2r\logs\w2r-youtalk2much\debug.log`.
 static DEBUG_FILE: Mutex<Option<std::fs::File>> = Mutex::new(None);
-const DEBUG_NAME: &str = "w2r-youtalk2much.log";
+const DEBUG_NAME: &str = "debug.log";
 /// Older sessions, newest first; three are kept in all, counting the current one.
-const DEBUG_OLDER: [&str; 2] = ["w2r-youtalk2much.1.log", "w2r-youtalk2much.2.log"];
+const DEBUG_OLDER: [&str; 2] = ["debug.1.log", "debug.2.log"];
 
 /// Game data, found once in `on_load`.
 struct Game {
@@ -259,12 +259,13 @@ fn declare_settings(h: &W2rHost) {
 }
 
 // ---------------------------------------------------------------------------------------------
-// Debug log (w2r\logs\w2r-youtalk2much.log, three sessions kept)
+// Debug log (w2r\logs\w2r-youtalk2much\debug.log, three sessions kept)
 //
-// The plugin's own file beside the loader's logs, not w2r.log (w2r.log gets one pointer line).
+// The plugin's own folder under the loader's logs, not w2r.log (w2r.log gets one pointer line).
 // Written with std::fs, not host calls, so lines from any thread are kept.
 
-/// `w2r\logs`: two folders up from this DLL (`w2r\plugins\w2r-youtalk2much\<dll>`), then `logs`.
+/// `w2r\logs\w2r-youtalk2much`: two folders up from this DLL (`w2r\plugins\w2r-youtalk2much\<dll>`),
+/// then `logs\w2r-youtalk2much`.
 fn logs_dir() -> Option<std::path::PathBuf> {
     const FROM_ADDRESS: u32 = 0x4;
     const UNCHANGED_REFCOUNT: u32 = 0x2;
@@ -284,7 +285,7 @@ fn logs_dir() -> Option<std::path::PathBuf> {
     if !plugins.file_name()?.eq_ignore_ascii_case("plugins") {
         return None; // not loaded from w2r\plugins: don't guess where the logs are
     }
-    Some(plugins.parent()?.join("logs"))
+    Some(plugins.parent()?.join("logs").join("w2r-youtalk2much"))
 }
 
 fn set_debug(on: bool) {
@@ -608,7 +609,7 @@ unsafe extern "C" fn on_ui(ui: *const W2rUi) {
             });
         }
         let mut debug = i32::from(DEBUG.load(Ordering::Acquire));
-        if (ui.checkbox)(ui.ctx, s("Debug Log (logs\\w2r-youtalk2much.log)"), &mut debug) != 0 {
+        if (ui.checkbox)(ui.ctx, s("Debug Log (logs\\w2r-youtalk2much\\)"), &mut debug) != 0 {
             set_i64(model::DEBUG_KEY, i64::from(debug != 0));
             set_debug(debug != 0);
         }
