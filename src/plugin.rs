@@ -26,15 +26,13 @@ use crate::model::{self, Decision, Emitter, GROUPS, Group, Pacer, Scope, Setting
 static HOST: AtomicPtr<W2rHost> = AtomicPtr::new(core::ptr::null_mut());
 static PACER: Mutex<Option<Pacer>> = Mutex::new(None);
 static EPOCH: OnceLock<Instant> = OnceLock::new();
-/// The thread that ran `on_load`; host calls from a detour happen only on it.
-static MAIN_THREAD: AtomicU32 = AtomicU32::new(0);
 
 static DEBUG: AtomicBool = AtomicBool::new(false);
-static DEBUG_FILE: AtomicU32 = AtomicU32::new(0);
-const DEBUG_NAME: &str = "debug.log";
+/// The open debug log, `w2r\logs\w2r-youtalk2much.log`.
+static DEBUG_FILE: Mutex<Option<std::fs::File>> = Mutex::new(None);
+const DEBUG_NAME: &str = "w2r-youtalk2much.log";
 /// Older sessions, newest first; three are kept in all, counting the current one.
-const DEBUG_OLDER: [&str; 2] = ["debug.1.log", "debug.2.log"];
-const COPY_CHUNK: usize = 65_536;
+const DEBUG_OLDER: [&str; 2] = ["w2r-youtalk2much.1.log", "w2r-youtalk2much.2.log"];
 
 /// Game data, found once in `on_load`.
 struct Game {
@@ -89,7 +87,8 @@ const CREDITS: [&str; 5] = [
 #[link(name = "kernel32")]
 unsafe extern "system" {
     fn GetCurrentProcess() -> *mut c_void;
-    fn GetCurrentThreadId() -> u32;
+    fn GetModuleHandleExW(flags: u32, name: *const u16, module: *mut *mut c_void) -> i32;
+    fn GetModuleFileNameW(module: *mut c_void, name: *mut u16, size: u32) -> u32;
     fn ReadProcessMemory(
         process: *mut c_void,
         base: *const c_void,
@@ -101,10 +100,6 @@ unsafe extern "system" {
 
 fn host() -> Option<&'static W2rHost> {
     unsafe { HOST.load(Ordering::Acquire).as_ref() }
-}
-
-fn on_main_thread() -> bool {
-    unsafe { GetCurrentThreadId() == MAIN_THREAD.load(Ordering::Acquire) }
 }
 
 fn s(text: &str) -> W2rStr {
@@ -264,66 +259,72 @@ fn declare_settings(h: &W2rHost) {
 }
 
 // ---------------------------------------------------------------------------------------------
-// Debug log (data\debug.log, three sessions kept)
+// Debug log (w2r\logs\w2r-youtalk2much.log, three sessions kept)
+//
+// The plugin's own file beside the loader's logs, not w2r.log (w2r.log gets one pointer line).
+// Written with std::fs, not host calls, so lines from any thread are kept.
 
-fn copy_data(h: &W2rHost, from: &str, to: &str) {
-    let mut src: W2rHandle = 0;
-    if unsafe { (h.data_open)(h.token, s(from), W2R_FILE_READ, &mut src) } != W2R_OK {
-        return;
+/// `w2r\logs`: two folders up from this DLL (`w2r\plugins\w2r-youtalk2much\<dll>`), then `logs`.
+fn logs_dir() -> Option<std::path::PathBuf> {
+    const FROM_ADDRESS: u32 = 0x4;
+    const UNCHANGED_REFCOUNT: u32 = 0x2;
+    let mut module: *mut c_void = core::ptr::null_mut();
+    let here = logs_dir as *const () as *const u16;
+    if unsafe { GetModuleHandleExW(FROM_ADDRESS | UNCHANGED_REFCOUNT, here, &mut module) } == 0 {
+        return None;
     }
-    let mut dst: W2rHandle = 0;
-    if unsafe { (h.data_open)(h.token, s(to), W2R_FILE_WRITE, &mut dst) } == W2R_OK {
-        let mut buf = vec![0u8; COPY_CHUNK];
-        loop {
-            let mut got = 0u32;
-            let st = unsafe {
-                (h.data_read)(h.token, src, buf.as_mut_ptr().cast(), COPY_CHUNK as u32, &mut got)
-            };
-            if st != W2R_OK || got == 0 {
-                break;
-            }
-            if unsafe { (h.data_write)(h.token, dst, buf.as_ptr().cast(), got) } != W2R_OK {
-                break;
-            }
-        }
-        unsafe { (h.data_close)(h.token, dst) };
+    let mut buf = vec![0u16; 1024];
+    let n = unsafe { GetModuleFileNameW(module, buf.as_mut_ptr(), buf.len() as u32) } as usize;
+    if n == 0 || n >= buf.len() {
+        return None;
     }
-    unsafe { (h.data_close)(h.token, src) };
+    use std::os::windows::ffi::OsStringExt;
+    let dll = std::path::PathBuf::from(std::ffi::OsString::from_wide(&buf[..n]));
+    let plugins = dll.parent()?.parent()?;
+    if !plugins.file_name()?.eq_ignore_ascii_case("plugins") {
+        return None; // not loaded from w2r\plugins: don't guess where the logs are
+    }
+    Some(plugins.parent()?.join("logs"))
 }
 
 fn set_debug(on: bool) {
-    let Some(h) = host() else { return };
-    let old = DEBUG_FILE.swap(0, Ordering::AcqRel);
-    if old != 0 {
-        unsafe { (h.data_close)(h.token, old) };
-    }
     DEBUG.store(false, Ordering::Release);
+    let mut slot = DEBUG_FILE.lock().unwrap_or_else(|e| e.into_inner());
+    *slot = None;
     if !on {
         return;
     }
-    copy_data(h, DEBUG_OLDER[0], DEBUG_OLDER[1]);
-    copy_data(h, DEBUG_NAME, DEBUG_OLDER[0]);
-    let mut file: W2rHandle = 0;
-    if unsafe { (h.data_open)(h.token, s(DEBUG_NAME), W2R_FILE_WRITE, &mut file) } == W2R_OK {
-        DEBUG_FILE.store(file, Ordering::Release);
-        DEBUG.store(true, Ordering::Release);
-        debug_line("debug log started (ms = time since the game loaded the plugin)");
-    } else {
-        log(W2R_LOG_WARN, "could not open data\\debug.log; debug log stays off");
+    let Some(dir) = logs_dir() else {
+        log(W2R_LOG_WARN, "could not find the logs folder; debug log stays off");
+        return;
+    };
+    let _ = std::fs::create_dir_all(&dir);
+    let _ = std::fs::rename(dir.join(DEBUG_OLDER[0]), dir.join(DEBUG_OLDER[1]));
+    let _ = std::fs::rename(dir.join(DEBUG_NAME), dir.join(DEBUG_OLDER[0]));
+    let path = dir.join(DEBUG_NAME);
+    match std::fs::File::create(&path) {
+        Ok(f) => {
+            *slot = Some(f);
+            drop(slot);
+            DEBUG.store(true, Ordering::Release);
+            log(W2R_LOG_INFO, &format!("debug log: {}", path.display()));
+            debug_line("debug log started (ms = time since the game loaded the plugin)");
+        }
+        Err(e) => log(W2R_LOG_WARN, &format!("could not open {}: {e}; debug log stays off", path.display())),
     }
 }
 
-/// One line in the debug log; dropped off the main thread (host calls are main-thread only).
+/// One line in the debug log.
 fn debug_line(text: &str) {
-    if !DEBUG.load(Ordering::Acquire) || !on_main_thread() {
+    if !DEBUG.load(Ordering::Acquire) {
         return;
     }
-    let (Some(h), file) = (host(), DEBUG_FILE.load(Ordering::Acquire)) else { return };
-    if file == 0 {
-        return;
+    use std::io::Write;
+    let line = format!("{:>9} ms  {text}
+", now_ms());
+    if let Some(f) = DEBUG_FILE.lock().unwrap_or_else(|e| e.into_inner()).as_mut() {
+        let _ = f.write_all(line.as_bytes());
     }
-    let line = format!("{:>9} ms  {text}\r\n", now_ms());
-    unsafe { (h.data_write)(h.token, file, line.as_ptr().cast(), line.len() as u32) };
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -534,7 +535,6 @@ fn remove_hooks() {
 unsafe extern "C" fn on_load(host: *const W2rHost) -> W2rStatus {
     HOST.store(host.cast_mut(), Ordering::Release);
     let Some(h) = self::host() else { return W2R_E_STATE };
-    MAIN_THREAD.store(unsafe { GetCurrentThreadId() }, Ordering::Release);
     let _ = now_ms();
     declare_settings(h);
     let settings = load_settings();
@@ -608,7 +608,7 @@ unsafe extern "C" fn on_ui(ui: *const W2rUi) {
             });
         }
         let mut debug = i32::from(DEBUG.load(Ordering::Acquire));
-        if (ui.checkbox)(ui.ctx, s("Debug Log (plugins\\w2r-youtalk2much\\data\\debug.log)"), &mut debug) != 0 {
+        if (ui.checkbox)(ui.ctx, s("Debug Log (logs\\w2r-youtalk2much.log)"), &mut debug) != 0 {
             set_i64(model::DEBUG_KEY, i64::from(debug != 0));
             set_debug(debug != 0);
         }

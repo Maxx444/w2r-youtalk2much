@@ -32,8 +32,11 @@ different.
 - **Pace Unit Voices**: the master switch, on by default. Off plays everything as the game does.
 - Per group: **Pace ...** (on/off), **Scope**, **Gap**.
 
-The plugin manager card has the master switch, a **Debug Log** checkbox (writes
-`plugins\w2r-youtalk2much\data\debug.log`, keeps the last three sessions) and the credits.
+The plugin manager card (the gear next to "N plugins loaded" on the title screen) has the master
+switch, a **Debug Log** checkbox and the credits. The debug log is the plugin's own file,
+`logs\w2r-youtalk2much.log` beside the loader's `w2r.log`, and keeps the last three sessions;
+`w2r.log` gets only a one-line pointer to it. Its switch is only on the card, not on the game's
+Options screen.
 
 ## Install
 
@@ -65,7 +68,6 @@ either alone.
   they trained. Quiet Unit Voices behaves the same.
 - A sound whose buffer cannot be asked for its format is timed as 22050 Hz 16-bit mono.
 - The hooks note one line at a time; the game plays its voice lines on one thread, so that holds.
-- Debug lines from a thread other than the game's main thread are dropped.
 
 ## Tested and untested
 
