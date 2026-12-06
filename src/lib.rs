@@ -1,5 +1,6 @@
 //! You Talk 2 Much: paces unit voice lines (see README.md).
 
+pub mod logs;
 pub mod model;
 #[cfg(windows)]
 mod plugin;

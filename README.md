@@ -33,10 +33,21 @@ different.
 - Per group: **Pace ...** (on/off), **Scope**, **Gap**.
 
 The plugin manager card (the gear next to "N plugins loaded" on the title screen) has the master
-switch, a **Debug Log** checkbox and the credits. The debug log goes in the plugin's own folder,
-`logs\w2r-youtalk2much\` (made if missing), as `debug.log`, keeping the last three sessions
-(`debug.1.log`, `debug.2.log`); `w2r.log` gets only a one-line pointer to it. Its switch is only on the card, not on the game's
-Options screen.
+switch, a **Debug Log** checkbox, a **Clean up match logs...** button and the credits. The
+switch is only on the card, not on the game's Options screen.
+
+With Debug Log on, the logs go in the plugin's own folder, `logs\w2r-youtalk2much\` (made if
+missing); `w2r.log` gets only a one-line pointer. Off writes no file.
+
+- **Launch log**, a new one each game launch, named by the time: `2026-12-06_00-01.log`.
+- **Match log**, one per match, for the voice lines of that match:
+  `match_2026-12-06_00-05-12.log`. The launch log notes which match log each match went to.
+- A file past about 10 MB goes on in `..._2.log`, `..._3.log`; nothing is dropped.
+- At each launch, launch logs are deleted when they are neither among the last 50 launches nor
+  from the last 14 days.
+- Match logs are never deleted on their own. **Clean up match logs...** shows how many there are
+  and their size, and deletes them only after you press **Delete** (the match being logged right
+  now is left alone).
 
 ## Install
 
@@ -71,7 +82,9 @@ either alone.
 
 ## Tested and untested
 
-Tested: unit tests (pacing, scopes, gaps, defaults, manifest) and the 32-bit build.
+Tested: unit tests (pacing, scopes, gaps, defaults, manifest, log names, which launch logs are
+kept, the 10 MB roll-over) and the 32-bit build. The log files and the clean-up button are not
+yet seen in the game.
 
 In the game (2026-11-22, observer / live watch): every group paced, unit clicks paced once turned on,
 settings changes applied, waits matched each line's length plus the gap. The voices go through

@@ -21,6 +21,7 @@ use std::time::Instant;
 
 use w2r_abi::*;
 
+use crate::logs;
 use crate::model::{self, Decision, Emitter, GROUPS, Group, Pacer, Scope, Settings};
 
 static HOST: AtomicPtr<W2rHost> = AtomicPtr::new(core::ptr::null_mut());
@@ -28,11 +29,12 @@ static PACER: Mutex<Option<Pacer>> = Mutex::new(None);
 static EPOCH: OnceLock<Instant> = OnceLock::new();
 
 static DEBUG: AtomicBool = AtomicBool::new(false);
-/// The open debug log, `w2r\logs\w2r-youtalk2much\debug.log`.
-static DEBUG_FILE: Mutex<Option<std::fs::File>> = Mutex::new(None);
-const DEBUG_NAME: &str = "debug.log";
-/// Older sessions, newest first; three are kept in all, counting the current one.
-const DEBUG_OLDER: [&str; 2] = ["debug.1.log", "debug.2.log"];
+/// The open debug logs (launch and match).
+static LOGS: Mutex<Logs> = Mutex::new(Logs { dir: None, launch: None, game: None });
+/// This launch's log name, fixed when the plugin loads (`2026-12-06_00-01`).
+static LAUNCH: OnceLock<String> = OnceLock::new();
+/// The card's "Clean up match logs" state: the files and size it asks about, and the last result.
+static CLEANUP: Mutex<Cleanup> = Mutex::new(Cleanup { asking: None, result: String::new() });
 
 /// Game data, found once in `on_load`.
 struct Game {
@@ -89,6 +91,7 @@ unsafe extern "system" {
     fn GetCurrentProcess() -> *mut c_void;
     fn GetModuleHandleExW(flags: u32, name: *const u16, module: *mut *mut c_void) -> i32;
     fn GetModuleFileNameW(module: *mut c_void, name: *mut u16, size: u32) -> u32;
+    fn GetLocalTime(time: *mut SystemTime16);
     fn ReadProcessMemory(
         process: *mut c_void,
         base: *const c_void,
@@ -259,7 +262,7 @@ fn declare_settings(h: &W2rHost) {
 }
 
 // ---------------------------------------------------------------------------------------------
-// Debug log (w2r\logs\w2r-youtalk2much\debug.log, three sessions kept)
+// Debug logs in w2r\logs\w2r-youtalk2much\ (see logs.rs for the files and what is kept)
 //
 // The plugin's own folder under the loader's logs, not w2r.log (w2r.log gets one pointer line).
 // Written with std::fs, not host calls, so lines from any thread are kept.
@@ -288,43 +291,181 @@ fn logs_dir() -> Option<std::path::PathBuf> {
     Some(plugins.parent()?.join("logs").join("w2r-youtalk2much"))
 }
 
-fn set_debug(on: bool) {
-    DEBUG.store(false, Ordering::Release);
-    let mut slot = DEBUG_FILE.lock().unwrap_or_else(|e| e.into_inner());
-    *slot = None;
-    if !on {
-        return;
-    }
-    let Some(dir) = logs_dir() else {
-        log(W2R_LOG_WARN, "could not find the logs folder; debug log stays off");
-        return;
-    };
-    let _ = std::fs::create_dir_all(&dir);
-    let _ = std::fs::rename(dir.join(DEBUG_OLDER[0]), dir.join(DEBUG_OLDER[1]));
-    let _ = std::fs::rename(dir.join(DEBUG_NAME), dir.join(DEBUG_OLDER[0]));
-    let path = dir.join(DEBUG_NAME);
-    match std::fs::File::create(&path) {
-        Ok(f) => {
-            *slot = Some(f);
-            drop(slot);
-            DEBUG.store(true, Ordering::Release);
-            log(W2R_LOG_INFO, &format!("debug log: {}", path.display()));
-            debug_line("debug log started (ms = time since the game loaded the plugin)");
+struct Logs {
+    dir: Option<std::path::PathBuf>,
+    launch: Option<logs::Writer>,
+    /// The match log while a match runs.
+    game: Option<logs::Writer>,
+}
+
+struct Cleanup {
+    asking: Option<(Vec<std::path::PathBuf>, u64)>,
+    result: String,
+}
+
+fn logs_lock() -> std::sync::MutexGuard<'static, Logs> {
+    LOGS.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+#[repr(C)]
+#[derive(Default)]
+struct SystemTime16 {
+    year: u16,
+    month: u16,
+    weekday: u16,
+    day: u16,
+    hour: u16,
+    minute: u16,
+    second: u16,
+    millis: u16,
+}
+
+fn local_stamp() -> logs::Stamp {
+    let mut t = SystemTime16::default();
+    unsafe { GetLocalTime(&mut t) };
+    logs::Stamp { year: t.year, month: t.month, day: t.day, hour: t.hour, minute: t.minute, second: t.second }
+}
+
+/// At load: fixes this launch's log name and deletes old launch logs (never match logs).
+fn start_launch() {
+    let base = LAUNCH.get_or_init(|| logs::launch_base(local_stamp()));
+    if let Some(dir) = logs_dir() {
+        let gone = logs::prune_launch_logs(&dir, base);
+        if gone > 0 {
+            log(W2R_LOG_DEBUG, &format!("deleted {gone} old launch log file(s)"));
         }
-        Err(e) => log(W2R_LOG_WARN, &format!("could not open {}: {e}; debug log stays off", path.display())),
+        logs_lock().dir = Some(dir);
     }
 }
 
-/// One line in the debug log.
+fn set_debug(on: bool) {
+    DEBUG.store(false, Ordering::Release);
+    let mut l = logs_lock();
+    l.launch = None;
+    l.game = None;
+    if !on {
+        return;
+    }
+    let Some(dir) = l.dir.clone().or_else(logs_dir) else {
+        drop(l);
+        log(W2R_LOG_WARN, "could not find the logs folder; debug log stays off");
+        return;
+    };
+    l.dir = Some(dir.clone());
+    let base = LAUNCH.get_or_init(|| logs::launch_base(local_stamp()));
+    match logs::Writer::open(&dir, base) {
+        Ok(w) => {
+            let path = w.path();
+            l.launch = Some(w);
+            drop(l);
+            DEBUG.store(true, Ordering::Release);
+            log(W2R_LOG_INFO, &format!("debug log: {}", path.display()));
+            debug_line("debug log on (ms = time since the game loaded the plugin)");
+        }
+        Err(e) => {
+            drop(l);
+            log(W2R_LOG_WARN, &format!("could not open a log in {}: {e}; debug log stays off", dir.display()));
+        }
+    }
+}
+
+/// Opens a match log; the launch log says which.
+fn start_match_log() {
+    if !DEBUG.load(Ordering::Acquire) {
+        return;
+    }
+    let mut l = logs_lock();
+    l.game = None;
+    let Some(dir) = l.dir.clone() else { return };
+    let opened = logs::Writer::open(&dir, &logs::match_base(local_stamp()));
+    let note = match opened {
+        Ok(w) => {
+            let note = format!("--- match start: lines go to {} ---", w.path().file_name().unwrap_or_default().to_string_lossy());
+            l.game = Some(w);
+            note
+        }
+        Err(e) => format!("--- match start: could not open a match log ({e}); lines stay here ---"),
+    };
+    if let Some(w) = l.launch.as_mut() {
+        let _ = w.write_line(&stamp_line(&note));
+    }
+}
+
+fn end_match_log() {
+    let mut l = logs_lock();
+    if let Some(mut w) = l.game.take() {
+        let _ = w.write_line(&stamp_line("--- match end ---"));
+        if let Some(launch) = l.launch.as_mut() {
+            let _ = launch.write_line(&stamp_line("--- match end ---"));
+        }
+    }
+}
+
+fn stamp_line(text: &str) -> String {
+    format!("{:>9} ms  {text}\r\n", now_ms())
+}
+
+/// One line in the debug log: the match log while a match runs, else the launch log.
 fn debug_line(text: &str) {
     if !DEBUG.load(Ordering::Acquire) {
         return;
     }
-    use std::io::Write;
-    let line = format!("{:>9} ms  {text}
-", now_ms());
-    if let Some(f) = DEBUG_FILE.lock().unwrap_or_else(|e| e.into_inner()).as_mut() {
-        let _ = f.write_all(line.as_bytes());
+    let line = stamp_line(text);
+    let mut l = logs_lock();
+    let l = &mut *l;
+    if let Some(w) = l.game.as_mut().or(l.launch.as_mut()) {
+        let _ = w.write_line(&line);
+    }
+}
+
+/// The card's "Clean up match logs" button: asks first, with the count and size.
+unsafe fn cleanup_ui(ui: &W2rUi) {
+    let mut c = CLEANUP.lock().unwrap_or_else(|e| e.into_inner());
+    match c.asking.take() {
+        None => unsafe {
+            if (ui.button)(ui.ctx, s("Clean up match logs...")) != 0 {
+                let l = logs_lock();
+                let open = l.game.as_ref().map(logs::Writer::path);
+                let found = l.dir.as_deref().map(|d| logs::match_logs(d, open.as_deref()));
+                drop(l);
+                match found {
+                    Some((files, bytes)) if !files.is_empty() => {
+                        c.result.clear();
+                        c.asking = Some((files, bytes));
+                    }
+                    _ => c.result = "No match logs to delete.".into(),
+                }
+            }
+            if !c.result.is_empty() {
+                (ui.label)(ui.ctx, s(&c.result));
+            }
+        },
+        Some((files, bytes)) => unsafe {
+            let ask = format!(
+                "Delete {} match log file(s), {:.1} MB, in logs\\w2r-youtalk2much? This cannot be undone.",
+                files.len(),
+                bytes as f64 / (1024.0 * 1024.0)
+            );
+            (ui.label)(ui.ctx, s(&ask));
+            let pressed = if ui.struct_size >= W2R_UI_BUTTON_ROW_SIZE {
+                let labels = [s("Delete"), s("Cancel")];
+                (ui.button_row)(ui.ctx, labels.as_ptr(), 2)
+            } else if (ui.button)(ui.ctx, s("Delete")) != 0 {
+                0
+            } else if (ui.button)(ui.ctx, s("Cancel")) != 0 {
+                1
+            } else {
+                -1
+            };
+            match pressed {
+                0 => {
+                    let gone = files.iter().filter(|f| std::fs::remove_file(f).is_ok()).count();
+                    c.result = format!("Deleted {gone} of {} match log file(s).", files.len());
+                }
+                1 => c.result = "Nothing deleted.".into(),
+                _ => c.asking = Some((files, bytes)),
+            }
+        },
     }
 }
 
@@ -565,8 +706,10 @@ unsafe extern "C" fn on_load(host: *const W2rHost) -> W2rStatus {
     }
     unsafe {
         (h.subscribe)(h.token, W2R_EVT_MATCH_START);
+        (h.subscribe)(h.token, W2R_EVT_MATCH_END);
         (h.subscribe)(h.token, W2R_EVT_SETTINGS_CHANGED);
     }
+    start_launch();
     if get_i64(model::DEBUG_KEY, 0) != 0 {
         set_debug(true);
     }
@@ -588,8 +731,10 @@ unsafe extern "C" fn on_event(event: *const W2rEvent) {
         W2R_EVT_MATCH_START => {
             with_pacer(Pacer::reset);
             LAST_CLICK.store(0, Ordering::Release);
+            start_match_log();
             debug_line("--- match start: all waits cleared ---");
         }
+        W2R_EVT_MATCH_END => end_match_log(),
         _ => {}
     }
 }
@@ -613,6 +758,7 @@ unsafe extern "C" fn on_ui(ui: *const W2rUi) {
             set_i64(model::DEBUG_KEY, i64::from(debug != 0));
             set_debug(debug != 0);
         }
+        cleanup_ui(ui);
         for line in CREDITS {
             (ui.label)(ui.ctx, s(line));
         }
