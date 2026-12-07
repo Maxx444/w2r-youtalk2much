@@ -51,6 +51,10 @@ const SOUND_STRIDE: usize = 0x18;
 const SOUND_BUFFER: usize = 0x14;
 /// `IDirectSoundBuffer::GetFormat`'s slot in the vtable (5th method).
 const VT_GET_FORMAT: usize = 0x14;
+/// `IDirectSoundBuffer::GetCurrentPosition` and `GetStatus` slots.
+const VT_GET_POSITION: usize = 0x10;
+const VT_GET_STATUS: usize = 0x24;
+const DSBSTATUS_PLAYING: u32 = 1;
 /// The game's effects are 22050 Hz, 16-bit mono when the buffer cannot be asked.
 const FALLBACK_BYTES_PER_SEC: u32 = 44_100;
 /// The unit's type byte.
@@ -542,6 +546,49 @@ fn buffer_bytes_per_sec(buffer: usize) -> Option<u32> {
     (avg != 0).then_some(avg)
 }
 
+type GetStatusFn = unsafe extern "system" fn(*mut c_void, *mut u32) -> i32;
+type GetPositionFn = unsafe extern "system" fn(*mut c_void, *mut u32, *mut u32) -> i32;
+
+/// The sound's DirectSound buffer: is it playing, and where. Debug log only.
+fn sound_state(id: usize) -> Option<(bool, u32)> {
+    let game = GAME.get()?;
+    if id >= SOUND_COUNT {
+        return None;
+    }
+    let buffer = read_u32(game.sound_table + id * SOUND_STRIDE + SOUND_BUFFER)? as usize;
+    if buffer == 0 {
+        return None;
+    }
+    let vtable = read_u32(buffer)? as usize;
+    let get_status = read_u32(vtable + VT_GET_STATUS)? as usize;
+    let get_position = read_u32(vtable + VT_GET_POSITION)? as usize;
+    read_u8(get_status)?;
+    read_u8(get_position)?;
+    let (mut status, mut play, mut write) = (0u32, 0u32, 0u32);
+    unsafe {
+        let f: GetStatusFn = core::mem::transmute(get_status);
+        if f(buffer as *mut c_void, &mut status) < 0 {
+            return None;
+        }
+        let f: GetPositionFn = core::mem::transmute(get_position);
+        if f(buffer as *mut c_void, &mut play, &mut write) < 0 {
+            return None;
+        }
+    }
+    Some((status & DSBSTATUS_PLAYING != 0, play))
+}
+
+/// Whether a play call really started the sound: playing afterwards, and either not playing
+/// before or started again from the top. "?" when the buffer cannot be asked.
+fn heard(before: Option<(bool, u32)>, after: Option<(bool, u32)>) -> &'static str {
+    match (before, after) {
+        (Some((was, at)), Some((now, pos))) => {
+            if now && (!was || pos < at) { "yes" } else { "no" }
+        }
+        _ => "?",
+    }
+}
+
 // ---------------------------------------------------------------------------------------------
 // Detours
 
@@ -602,6 +649,9 @@ unsafe fn play(orig: &AtomicUsize, which: &str, a: usize, b: usize, c: usize, d:
     let id = a & 0xffff;
     let now = now_ms();
     let decision = with_pacer(|p| p.decide(group, unit_type, now));
+    // Debug log only: ask the sound's buffer before and after, to log whether it was heard.
+    let watch = DEBUG.load(Ordering::Acquire);
+    let state = || if watch { sound_state(id) } else { None };
     let result = match decision {
         Decision::Skip { left_ms } => {
             voice_line(&format!(
@@ -610,14 +660,32 @@ unsafe fn play(orig: &AtomicUsize, which: &str, a: usize, b: usize, c: usize, d:
             ));
             0
         }
-        Decision::Pass => call(a, b, c, d),
-        Decision::Play => {
+        Decision::Pass => {
+            let before = state();
             let r = call(a, b, c, d);
+            if watch {
+                // Not paced (pacing or the group off): logged so another plugin's effect, or
+                // the stock game, can be measured.
+                let after = state();
+                voice_line(&format!(
+                    "{:<9} type {unit_type:>3}  sound {id:>3}  passed, {} ms, heard {} [{which}]",
+                    group.log_name(),
+                    duration_ms(id),
+                    heard(before, after)
+                ));
+            }
+            r
+        }
+        Decision::Play => {
+            let before = state();
+            let r = call(a, b, c, d);
+            let after = state();
             let ms = duration_ms(id);
             with_pacer(|p| p.played(group, unit_type, ms, now));
             voice_line(&format!(
-                "{:<9} type {unit_type:>3}  sound {id:>3}  played, {ms} ms [{which}]",
-                group.log_name()
+                "{:<9} type {unit_type:>3}  sound {id:>3}  played, {ms} ms, heard {} [{which}]",
+                group.log_name(),
+                heard(before, after)
             ));
             r
         }

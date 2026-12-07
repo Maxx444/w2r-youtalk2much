@@ -50,6 +50,14 @@ missing); `w2r.log` gets only a one-line pointer. Off writes no file.
   and their size, and deletes them only after you press **Delete** (the match being logged right
   now is left alone).
 
+### Watch-only (for comparing)
+
+With **Debug Log** on and **Pace Unit Voices** off (or a group's **Pace ...** off), nothing is
+paced but every voice line is still logged as `passed`, with its length and `heard yes/no`:
+whether the sound's buffer really started playing. So with another voice plugin on (Quiet Unit
+Voices), the match log shows what it let through. `tools\compare-logs.py <match logs>` sums a
+log up per group: lines asked for, heard and held back.
+
 ## Install
 
 It is not in the plugin index. In the W2R Mod Loader app:
