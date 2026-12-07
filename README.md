@@ -41,7 +41,8 @@ missing); `w2r.log` gets only a one-line pointer. Off writes no file.
 
 - **Launch log**, a new one each game launch, named by the time: `2026-12-06_00-01.log`.
 - **Match log**, one per match, for the voice lines of that match:
-  `match_2026-12-06_00-05-12.log`. The launch log notes which match log each match went to.
+  `match_2026-12-06_00-05-12.log`, made on the match's first voice line, so a match quit at once
+  leaves no file. The launch log notes which match log each match went to.
 - A file past about 10 MB goes on in `..._2.log`, `..._3.log`; nothing is dropped.
 - At each launch, launch logs are deleted when they are neither among the last 50 launches nor
   from the last 14 days.

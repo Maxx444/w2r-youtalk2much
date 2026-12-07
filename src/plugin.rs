@@ -30,7 +30,7 @@ static EPOCH: OnceLock<Instant> = OnceLock::new();
 
 static DEBUG: AtomicBool = AtomicBool::new(false);
 /// The open debug logs (launch and match).
-static LOGS: Mutex<Logs> = Mutex::new(Logs { dir: None, launch: None, game: None });
+static LOGS: Mutex<Logs> = Mutex::new(Logs { dir: None, launch: None, game: None, pending: None });
 /// This launch's log name, fixed when the plugin loads (`2026-12-06_00-01`).
 static LAUNCH: OnceLock<String> = OnceLock::new();
 /// The card's "Clean up match logs" state: the files and size it asks about, and the last result.
@@ -296,6 +296,9 @@ struct Logs {
     launch: Option<logs::Writer>,
     /// The match log while a match runs.
     game: Option<logs::Writer>,
+    /// A match that has started but has no voice line yet: its log name and start time (ms). The
+    /// match log is only made on the first voice line, so a match quit at once leaves no file.
+    pending: Option<(String, u64)>,
 }
 
 struct Cleanup {
@@ -343,6 +346,7 @@ fn set_debug(on: bool) {
     let mut l = logs_lock();
     l.launch = None;
     l.game = None;
+    l.pending = None;
     if !on {
         return;
     }
@@ -369,35 +373,24 @@ fn set_debug(on: bool) {
     }
 }
 
-/// Opens a match log; the launch log says which.
+/// A match starts: its log is made on its first voice line (see `voice_line`).
 fn start_match_log() {
     if !DEBUG.load(Ordering::Acquire) {
         return;
     }
     let mut l = logs_lock();
     l.game = None;
-    let Some(dir) = l.dir.clone() else { return };
-    let opened = logs::Writer::open(&dir, &logs::match_base(local_stamp()));
-    let note = match opened {
-        Ok(w) => {
-            let note = format!("--- match start: lines go to {} ---", w.path().file_name().unwrap_or_default().to_string_lossy());
-            l.game = Some(w);
-            note
-        }
-        Err(e) => format!("--- match start: could not open a match log ({e}); lines stay here ---"),
-    };
-    if let Some(w) = l.launch.as_mut() {
-        let _ = w.write_line(&stamp_line(&note));
-    }
+    l.pending = Some((logs::match_base(local_stamp()), now_ms()));
 }
 
 fn end_match_log() {
     let mut l = logs_lock();
+    l.pending = None;
     if let Some(mut w) = l.game.take() {
         let _ = w.write_line(&stamp_line("--- match end ---"));
-        if let Some(launch) = l.launch.as_mut() {
-            let _ = launch.write_line(&stamp_line("--- match end ---"));
-        }
+    }
+    if let Some(launch) = l.launch.as_mut() {
+        let _ = launch.write_line(&stamp_line("--- match end ---"));
     }
 }
 
@@ -405,7 +398,8 @@ fn stamp_line(text: &str) -> String {
     format!("{:>9} ms  {text}\r\n", now_ms())
 }
 
-/// One line in the debug log: the match log while a match runs, else the launch log.
+/// A marker line (match start, settings changed...): the match log once it exists, else the
+/// launch log. Never makes a match log.
 fn debug_line(text: &str) {
     if !DEBUG.load(Ordering::Acquire) {
         return;
@@ -413,6 +407,35 @@ fn debug_line(text: &str) {
     let line = stamp_line(text);
     let mut l = logs_lock();
     let l = &mut *l;
+    if let Some(w) = l.game.as_mut().or(l.launch.as_mut()) {
+        let _ = w.write_line(&line);
+    }
+}
+
+/// A voice line: makes the match log on a match's first one (the launch log says which file),
+/// then writes it there; outside a match it goes to the launch log.
+fn voice_line(text: &str) {
+    if !DEBUG.load(Ordering::Acquire) {
+        return;
+    }
+    let mut l = logs_lock();
+    let l = &mut *l;
+    if let Some((base, started)) = l.pending.take() {
+        let note = match l.dir.as_deref().map(|d| logs::Writer::open(d, &base)) {
+            Some(Ok(mut w)) => {
+                let name = w.path().file_name().unwrap_or_default().to_string_lossy().into_owned();
+                let _ = w.write_line(&format!("{started:>9} ms  --- match start ---\r\n"));
+                l.game = Some(w);
+                format!("--- first voice line: this match's lines go to {name} ---")
+            }
+            Some(Err(e)) => format!("--- could not make a match log ({e}); lines stay here ---"),
+            None => "--- no logs folder for a match log; lines stay here ---".into(),
+        };
+        if let Some(w) = l.launch.as_mut() {
+            let _ = w.write_line(&stamp_line(&note));
+        }
+    }
+    let line = stamp_line(text);
     if let Some(w) = l.game.as_mut().or(l.launch.as_mut()) {
         let _ = w.write_line(&line);
     }
@@ -581,7 +604,7 @@ unsafe fn play(orig: &AtomicUsize, which: &str, a: usize, b: usize, c: usize, d:
     let decision = with_pacer(|p| p.decide(group, unit_type, now));
     let result = match decision {
         Decision::Skip { left_ms } => {
-            debug_line(&format!(
+            voice_line(&format!(
                 "{:<9} type {unit_type:>3}  sound {id:>3}  SKIPPED ({left_ms} ms left) [{which}]",
                 group.log_name()
             ));
@@ -592,7 +615,7 @@ unsafe fn play(orig: &AtomicUsize, which: &str, a: usize, b: usize, c: usize, d:
             let r = call(a, b, c, d);
             let ms = duration_ms(id);
             with_pacer(|p| p.played(group, unit_type, ms, now));
-            debug_line(&format!(
+            voice_line(&format!(
                 "{:<9} type {unit_type:>3}  sound {id:>3}  played, {ms} ms [{which}]",
                 group.log_name()
             ));
