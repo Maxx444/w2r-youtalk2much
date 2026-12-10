@@ -1,12 +1,12 @@
-# You Talk 2 Much 0.2.0
+# You Talk 2 Much 0.2.1
 
 A plugin for the [W2R Mod Loader](https://github.com/hastinbe/w2r-mod-loader-releases) (Warcraft II
-Remastered 1.0.2.2818). It stops unit voice lines from piling up: a new order reply, click, ready
+Remastered 1.0.2.2818 and 1.0.2.3110). It stops unit voice lines from piling up: a new order reply, click, ready
 or work done line of a unit kind waits until that kind's last line has finished, plus a gap you
 choose. Only what you hear changes; nothing in the simulation does, and other players hear nothing
 different.
 
-0.2.0 is a plain plugin on the stock mod loader (core 2.0.0 or newer). It merges You Talk 2 Much
+0.2.x is a plain plugin on the stock mod loader (core 2.0.0 or newer). It merges You Talk 2 Much
 0.1 with the design of Beau Hastings' **Quiet Unit Voices**; see Credits.
 
 ## What it does
@@ -63,7 +63,7 @@ log up per group: lines asked for, heard and held back.
 It is not in the plugin index. In the W2R Mod Loader app:
 
 1. Settings: turn on **Allow native plugins (DLLs) from files**.
-2. Installed tab: **Install from file...** and pick `w2r-youtalk2much-0.2.0.zip` (or drop it on the
+2. Installed tab: **Install from file...** and pick `w2r-youtalk2much-0.2.1.zip` (or drop it on the
    window). Approve `game.read` and `hooks.raw` (hooks on the game's voice routines).
 
 **Turn Quiet Unit Voices off** while this is on: both skip lines, so with both you hear less than
@@ -92,8 +92,12 @@ either alone.
 ## Tested and untested
 
 Tested: unit tests (pacing, scopes, gaps, defaults, manifest, log names, which launch logs are
-kept, the 10 MB roll-over) and the 32-bit build. The log files and the clean-up button are not
-yet seen in the game.
+kept, the 10 MB roll-over) and the 32-bit build. Launch and match logs seen in the game
+(build 2818, 2026-12-06 to 12-09); the clean-up button not yet.
+
+Build 1.0.2.3110 (0.2.1): the four voice routines moved but are the same code apart from call
+addresses, and the routine that reads `SoundTable` is byte-for-byte the same, so the unit type
+byte and the sound table layout the plugin reads are unchanged. Not yet run on 3110.
 
 In the game (2026-11-22, observer / live watch): every group paced, unit clicks paced once turned on,
 settings changes applied, waits matched each line's length plus the gap. The voices go through
@@ -112,7 +116,7 @@ cargo build --release --target i686-pc-windows-msvc
 powershell -ExecutionPolicy Bypass -File tools\package.ps1
 ```
 
-The package is `out\w2r-youtalk2much-0.2.0.zip` (`plugin.json`, the DLL, README, LICENSE).
+The package is `out\w2r-youtalk2much-0.2.1.zip` (`plugin.json`, the DLL, README, LICENSE).
 
 ## Credits
 

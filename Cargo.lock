@@ -14,7 +14,7 @@ source = "git+https://github.com/hastinbe/w2r-sdk?rev=d08c52b47fe5ddec8cc7d7c060
 
 [[package]]
 name = "w2r-youtalk2much"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "w2r-abi",
  "w2r-formats",
