@@ -1,8 +1,22 @@
+[workspace]
+resolver = "3"
+members = ["."]
+
+[workspace.package]
+edition = "2024"
+rust-version = "1.85"
+
+[workspace.dependencies]
+# Beau Hastings' public W2R SDK (MIT), pinned to a commit so a build never changes under us. For local
+# work against a sibling SDK checkout, put a paths override in an untracked .cargo/config.toml.
+w2r-abi = { git = "https://github.com/hastinbe/w2r-sdk", rev = "d08c52b47fe5ddec8cc7d7c0603e46c576391adf" }
+w2r-formats = { git = "https://github.com/hastinbe/w2r-sdk", rev = "d08c52b47fe5ddec8cc7d7c0603e46c576391adf" }
+
 [package]
 name = "w2r-youtalk2much"
 version = "0.2.1"
-edition = "2024"
-rust-version = "1.85"
+edition.workspace = true
+rust-version.workspace = true
 publish = false
 license = "MIT"
 description = "Stops unit voice lines from piling up: a line waits for the last one of its kind plus a gap you choose"
@@ -12,12 +26,11 @@ name = "w2r_youtalk2much"
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
-# Beau Hastings' public W2R SDK (MIT), pinned to a commit so a build does not change underneath.
-w2r-abi = { git = "https://github.com/hastinbe/w2r-sdk", rev = "d08c52b47fe5ddec8cc7d7c0603e46c576391adf" }
+w2r-abi.workspace = true
 
 [dev-dependencies]
 # The same manifest rules the mod loader's manager applies.
-w2r-formats = { git = "https://github.com/hastinbe/w2r-sdk", rev = "d08c52b47fe5ddec8cc7d7c0603e46c576391adf" }
+w2r-formats.workspace = true
 
 [lints.clippy]
 # Entry points and detours are called by the host and the game; the ABI header documents the contract.
@@ -26,6 +39,3 @@ missing_safety_doc = "allow"
 [profile.release]
 lto = true
 opt-level = "s"
-
-# Built on its own, not as part of another workspace.
-[workspace]
