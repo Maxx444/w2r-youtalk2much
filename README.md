@@ -100,18 +100,24 @@ SHA-256 checksums for the DLL and zip.
 ## Tested and not tested
 
 The unit tests cover pacing, scopes, gaps, defaults, the manifest, log names, retention
-and file rollover. Version 0.2.2 still needs in-game testing on both supported builds.
+and file rollover.
 
-Earlier versions produced launch and match logs on 2818. On 3110 the logs showed
-version 0.2.1 playing and skipping voice lines. The log cleanup button remains untested.
+In the game:
 
-In the game (2026-11-22, observer / live watch): every group paced, unit clicks paced once turned on,
-settings changes applied, waits matched each line's length plus the gap. The voices go through
-`SoundPlayNear`; `SoundPlayFar` was never used.
+- **0.2.2 on 3117** (2026-12-16 to 12-29): dozens of full matches, most of them multiplayer
+  with up to 8 players, with every group on and all gaps at 0 s. Order replies, clicks, ready
+  and work done lines were all paced, for land units, ships and flyers.
+- **0.2.1 on 3110**: the logs show voice lines played and skipped. 0.2.2 has not been checked
+  on 3110.
+- **0.2.0 on 2818** (2026-11-22, observer / live watch): every group paced, unit clicks paced
+  once turned on, settings changes applied, waits matched each line's length plus the gap.
+- The launch and match logs work. The voices go through `SoundPlayNear`; `SoundPlayFar` was
+  never used.
 
-Not yet tested in the game: playing a match yourself (order spam with one unit and a mixed
-group), scope All Units, gaps 0 / 2 / 3 s, slowest and fastest speed, same-unit annoyed clicks,
-Space bar jump, replay view, a multiplayer match (no desync), ships, flyers and heroes.
+Not yet checked in the game: scope All Units, gaps of 2 and 3 s, slowest and fastest speed,
+same-unit annoyed clicks, Space bar jump, replay view, heroes and the log cleanup button.
+Multiplayer matches were played, but not compared between players for a desync; the plugin
+only skips sounds and writes nothing to the game.
 
 ### Known limits
 
