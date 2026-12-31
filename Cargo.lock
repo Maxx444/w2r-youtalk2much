@@ -4,17 +4,17 @@ version = 4
 
 [[package]]
 name = "w2r-abi"
-version = "1.4.0"
-source = "git+https://github.com/hastinbe/w2r-sdk?rev=d08c52b47fe5ddec8cc7d7c0603e46c576391adf#d08c52b47fe5ddec8cc7d7c0603e46c576391adf"
+version = "1.7.0"
+source = "git+https://github.com/hastinbe/w2r-sdk?rev=fc3f64d976999d15df94566878bcac8647b9fb5a#fc3f64d976999d15df94566878bcac8647b9fb5a"
 
 [[package]]
 name = "w2r-formats"
 version = "1.2.0"
-source = "git+https://github.com/hastinbe/w2r-sdk?rev=d08c52b47fe5ddec8cc7d7c0603e46c576391adf#d08c52b47fe5ddec8cc7d7c0603e46c576391adf"
+source = "git+https://github.com/hastinbe/w2r-sdk?rev=fc3f64d976999d15df94566878bcac8647b9fb5a#fc3f64d976999d15df94566878bcac8647b9fb5a"
 
 [[package]]
 name = "w2r-youtalk2much"
-version = "0.2.1"
+version = "0.2.2"
 dependencies = [
  "w2r-abi",
  "w2r-formats",

@@ -1,13 +1,8 @@
-# You Talk 2 Much 0.2.1
+# You Talk 2 Much 0.2.2
 
-A plugin for the [W2R Mod Loader](https://github.com/hastinbe/w2r-mod-loader-releases) (Warcraft II
-Remastered 1.0.2.2818 and 1.0.2.3110). It stops unit voice lines from piling up: a new order reply, click, ready
-or work done line of a unit kind waits until that kind's last line has finished, plus a gap you
-choose. Only what you hear changes; nothing in the simulation does, and other players hear nothing
-different.
-
-0.2.x is a plain plugin on the stock mod loader (core 2.0.0 or newer). It merges You Talk 2 Much
-0.1 with the design of Beau Hastings' **Quiet Unit Voices**; see Credits.
+You Talk 2 Much spaces out unit voices in Warcraft II Remastered. If you give several orders
+in a row, you hear the first reply. The plugin skips extra replies until the line ends and
+your chosen gap has passed. Only your audio changes. Other players hear the game as usual.
 
 ## What it does
 
@@ -25,16 +20,38 @@ different.
 - Real time: game speed does not change the waits. A new match clears them.
 - Combat sounds, "we're under attack" and everything else are untouched.
 
-## Settings
+## Install
 
-**Options > Sound > You Talk 2 Much** (applied when you press Apply):
+For Warcraft II Remastered 1.0.2.3117, use the
+[W2R Mod Loader](https://github.com/hastinbe/w2r-mod-loader-releases) with core 2.310.0 or newer.
+The manifest also supports game build 1.0.2.3110.
 
-- **Pace Unit Voices**: the master switch, on by default. Off plays everything as the game does.
-- Per group: **Pace ...** (on/off), **Scope**, **Gap**.
+1. Close the game. Download `w2r-youtalk2much-0.2.2.zip` from the
+   [releases page](https://github.com/Maxx444/w2r-youtalk2much/releases) and leave it zipped.
+2. In the W2R Mod Loader app, open Settings and turn on **Allow native plugins (DLLs) from files**.
+3. On the Installed tab, choose **Install from file...** and select the zip.
+4. Approve `game.read` and `hooks.raw`. Turn off **Quiet Unit Voices** if enabled.
+   Both plugins skip lines, so running them together can silence extra replies.
+5. Start the game. Open the gear next to "N plugins loaded" on the title screen to find the plugin.
 
-The plugin manager card (the gear next to "N plugins loaded" on the title screen) has the master
-switch, a **Debug Log** checkbox, a **Clean up match logs...** button and the credits. The
-switch is only on the card, not on the game's Options screen.
+You can also install it from the command line.
+
+```
+w2r-loader allow-native-files on
+w2r-loader install-file w2r-youtalk2much-0.2.2.zip
+```
+
+To remove it, use the Installed tab or run `w2r-loader remove w2r-youtalk2much`.
+
+## Where it is on
+
+Pacing is on by default. Open **Options > Sound > You Talk 2 Much** to adjust **Pace Unit Voices**
+or change each group's **Pace**, **Scope** and **Gap**. Press **Apply** to save your settings.
+
+The plugin manager card also has the master switch, **Debug Log**, **Clean up match logs...**
+and the credits.
+
+## Log
 
 With Debug Log on, the logs go in the plugin's own folder, `logs\w2r-youtalk2much\` (made if
 missing); `w2r.log` gets only a one-line pointer. Off writes no file.
@@ -58,17 +75,6 @@ whether the sound's buffer really started playing. So with another voice plugin 
 Voices), the match log shows what it let through. `tools\compare-logs.py <match logs>` sums a
 log up per group: lines asked for, heard and held back.
 
-## Install
-
-It is not in the plugin index. In the W2R Mod Loader app:
-
-1. Settings: turn on **Allow native plugins (DLLs) from files**.
-2. Installed tab: **Install from file...** and pick `w2r-youtalk2much-0.2.1.zip` (or drop it on the
-   window). Approve `game.read` and `hooks.raw` (hooks on the game's voice routines).
-
-**Turn Quiet Unit Voices off** while this is on: both skip lines, so with both you hear less than
-either alone.
-
 ## Capabilities
 
 - `game.read`: symbol lookups (`SoundTable`, `UnitTypeFlags` and the six routines) and reading
@@ -80,24 +86,24 @@ either alone.
   the sound buffer's format) are fault-safe (`ReadProcessMemory` on the game's own process).
   Nothing is written to game memory.
 
-## Known limits
+## Build
 
-- A skipped order reply also loses its subtitle line.
-- A ready line is keyed by the building that trained the unit (the game passes the building), so
-  with Same Unit Kind two barracks of the same type finishing together share one wait, whatever
-  they trained. Quiet Unit Voices behaves the same.
-- A sound whose buffer cannot be asked for its format is timed as 22050 Hz 16-bit mono.
-- The hooks note one line at a time; the game plays its voice lines on one thread, so that holds.
+```
+rustup target add i686-pc-windows-msvc
+cargo test
+python tools/package.py
+```
 
-## Tested and untested
+The script builds the 32-bit DLL, creates `dist/w2r-youtalk2much-0.2.2.zip` and prints
+SHA-256 checksums for the DLL and zip.
 
-Tested: unit tests (pacing, scopes, gaps, defaults, manifest, log names, which launch logs are
-kept, the 10 MB roll-over) and the 32-bit build. Launch and match logs seen in the game
-(build 2818, 2026-12-06 to 12-09); the clean-up button not yet.
+## Tested and not tested
 
-Build 1.0.2.3110 (0.2.1): the four voice routines moved but are the same code apart from call
-addresses, and the routine that reads `SoundTable` is byte-for-byte the same, so the unit type
-byte and the sound table layout the plugin reads are unchanged. Not yet run on 3110.
+The unit tests cover pacing, scopes, gaps, defaults, the manifest, log names, retention
+and file rollover. Version 0.2.2 still needs in-game testing on both supported builds.
+
+Earlier versions produced launch and match logs on 2818. On 3110 the logs showed
+version 0.2.1 playing and skipping voice lines. The log cleanup button remains untested.
 
 In the game (2026-11-22, observer / live watch): every group paced, unit clicks paced once turned on,
 settings changes applied, waits matched each line's length plus the gap. The voices go through
@@ -107,16 +113,14 @@ Not yet tested in the game: playing a match yourself (order spam with one unit a
 group), scope All Units, gaps 0 / 2 / 3 s, slowest and fastest speed, same-unit annoyed clicks,
 Space bar jump, replay view, a multiplayer match (no desync), ships, flyers and heroes.
 
-## Build
+### Known limits
 
-```
-rustup target add i686-pc-windows-msvc
-cargo test --target i686-pc-windows-msvc
-cargo build --release --target i686-pc-windows-msvc
-powershell -ExecutionPolicy Bypass -File tools\package.ps1
-```
-
-The package is `out\w2r-youtalk2much-0.2.1.zip` (`plugin.json`, the DLL, README, LICENSE).
+- A skipped order reply also loses its subtitle line.
+- A ready line is keyed by the building that trained the unit (the game passes the building), so
+  with Same Unit Kind two barracks of the same type finishing together share one wait, whatever
+  they trained. Quiet Unit Voices behaves the same.
+- A sound whose buffer cannot be asked for its format is timed as 22050 Hz 16-bit mono.
+- The hooks note one line at a time; the game plays its voice lines on one thread, so that holds.
 
 ## Credits
 
